@@ -1,9 +1,12 @@
 (()=>{
 const $=s=>document.querySelector(s);
+const AL=window.AL={views:{},$,LAWS:window.LAWS};
 const KEY='alignement.v1';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 S=S||{intention:'',checks:{},texts:{},entries:[]};
+const YTD=()=>({key:'',channelId:'',handle:'oeildejung',videos:[],watched:{},at:0});
+S.yt=S.yt||YTD();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const iso=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 const today=()=>iso(new Date());
@@ -30,7 +33,7 @@ const TASKS=[
  {id:'s4',when:'Soir',t:'Gratitude & confiance',d:'Remercie l\'univers/la vie pour la journée.',type:'check'}
 ];
 let tab='today';
-const navs=[['today','☀','Aujourd\'hui'],['laws','✺','Les 12 lois'],['journal','✎','Journal'],['progress','◔','Progrès']];
+const navs=[['today','☀','Aujourd\'hui'],['laws','✺','Les 12 lois'],['videos','▶','Vidéos'],['journal','✎','Journal'],['progress','◔','Progrès']];
 $('#nav').innerHTML=navs.map(n=>`<button data-t="${n[0]}"><span>${n[1]}</span>${n[2]}</button>`).join('');
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;render()}};
 const day=d=>S.checks[d]||{};
@@ -41,7 +44,7 @@ function render(){
  $('#hdate').textContent=new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
  $('#streak').textContent='🔥 '+streak()+' j';
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
- ({today:vToday,laws:vLaws,journal:vJournal,progress:vProgress})[tab]();
+ ({today:vToday,laws:vLaws,journal:vJournal,progress:vProgress,...AL.views})[tab]();
 }
 function vToday(){
  const d=today(),L=lawOf(d),J=jungOf(d),c=day(d),tx=S.texts[d]||{};
@@ -50,6 +53,7 @@ function vToday(){
  if(!S.intention)h+=`<div class="card"><h2>Ton intention principale</h2><p class="mut">Que veux-tu créer dans ta vie ? Formule-la au présent.</p><input id="int" placeholder="Ex : Je vis une vie alignée, sereine et abondante"><button class="btn" id="saveint">Enregistrer</button></div>`;
  else h+=`<div class="card"><h3>Mon intention</h3><p>${esc(S.intention)}</p><button class="btn sec" id="editint">Modifier</button></div>`;
  h+=`<div class="card law"><div class="ic">${L.icon}</div><h2>${esc(L.name)}</h2><p>${L.principle}</p><p><b>Pratique :</b> ${L.practice}</p><p class="mut">❓ ${L.question}</p><p><i>« ${L.affirmation} »</i></p><p class="mut">${moon(d)}</p></div>`;
+ h+=(AL.suggest?AL.suggest(L):'');
  h+=`<div class="card"><div class="bar"><i style="width:${pct}%"></i></div><p class="mut">${done(d)}/${TASKS.length} pratiques · ${pct}%</p></div>`;
  for(const w of ['Matin','Journée','Soir']){
   h+=`<div class="card"><h2>${w==='Matin'?'🌅':w==='Journée'?'🌞':'🌙'} ${w}</h2>`;
@@ -70,6 +74,7 @@ function vToday(){
  document.querySelectorAll('[data-tx]').forEach(t=>t.oninput=()=>{(S.texts[d]=S.texts[d]||{})[t.dataset.tx]=t.value;
    if(t.value.trim())S.checks[d]=Object.assign(S.checks[d]||{},{[t.dataset.tx]:true});save()});
  document.querySelectorAll('[data-tx]').forEach(t=>t.onchange=render);
+ AL.bindPlay();
  const br=$('#br');if(br)br.onclick=()=>breathe(br);
  const tm=document.querySelector('[data-timer]');if(tm)tm.onclick=()=>timer(tm.dataset.timer);
 }
@@ -98,8 +103,9 @@ function vProgress(){
  <div class="card"><h2>Statistiques</h2><p>🔥 Série : <b>${streak()}</b> jours<br>✓ Pratiques accomplies : <b>${total}</b><br>✎ Entrées de journal : <b>${S.entries.length}</b></p></div>
  <div class="card"><h2>Données</h2><p class="mut">Tout est stocké sur cet appareil uniquement.</p><button class="btn sec" id="exp">Exporter (JSON)</button> <button class="btn sec" id="rst">Tout effacer</button></div>`;
  $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='alignement.json';a.click()};
- $('#rst').onclick=()=>{if(confirm('Effacer toutes les données ?')){S={intention:'',checks:{},texts:{},entries:[]};save();render()}};
+ $('#rst').onclick=()=>{if(confirm('Effacer toutes les données ?')){S={intention:'',checks:{},texts:{},entries:[],yt:YTD()};save();render()}};
 }
-render();
+Object.assign(AL,{S:()=>S,save,render,esc,doy,today,bindPlay(){document.querySelectorAll('[data-play]').forEach(e=>e.onclick=()=>{AL.play&&AL.play(e.dataset.play);tab='videos';render();window.scrollTo(0,0)})}});
+addEventListener('DOMContentLoaded',render);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
