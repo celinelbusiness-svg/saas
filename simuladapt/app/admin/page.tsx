@@ -5,13 +5,13 @@ import { euros } from '@/lib/money'
 import { siteUrl } from '@/lib/site'
 import { ConfirmButton } from '@/components/copy'
 import { Flash, dateFr, dateTimeFr } from '@/components/ui'
-import { addKeyword, deleteKeyword, runRanks, setActive, setDomain } from './actions'
+import { addKeyword, deleteKeyword, runRanks, setActive, setDomain, setRate } from './actions'
 
 export const metadata = { title: 'Pilotage', robots: { index: false } }
 
 type A = {
   id: string; company_name: string; email: string; slug: string; site_domain: string | null; active: boolean; siret: string; phone: string
-  zones: string[]; subscription_status: string; created_at: Date; leads30: number; stale: number; photos: number; last_lead: Date | null
+  zones: string[]; subscription_status: string; created_at: Date; commission_rate: string; brought: string; last_commission: string | null; leads30: number; stale: number; photos: number; last_lead: Date | null
 }
 type K = { id: string; keyword: string; last_position: number | null; last_checked_at: Date | null; company_name: string; previous: number | null }
 
@@ -19,7 +19,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   await requireAdmin()
   const { e } = await searchParams
   const artisans = await sql<A[]>`
-    select a.id, a.company_name, a.email, a.slug, a.site_domain, a.active, a.siret, a.phone, a.zones, a.subscription_status, a.created_at,
+    select a.id, a.company_name, a.email, a.slug, a.site_domain, a.active, a.siret, a.phone, a.zones, a.subscription_status, a.created_at, a.commission_rate,
+      (select coalesce(sum(f.total_ht), 0) from documents f join dossiers d on d.id = f.dossier_id where f.artisan_id = a.id and f.type = 'facture' and f.status in ('envoye','paye') and d.source = 'simulateur' and f.sent_at > now() - interval '30 days') as brought,
+      (select amount from commissions c where c.artisan_id = a.id order by month desc limit 1) as last_commission,
       (select count(*)::int from dossiers d where d.artisan_id = a.id and d.created_at > now() - interval '30 days') as leads30,
       (select count(*)::int from dossiers d where d.artisan_id = a.id and d.status = 'nouveau' and not d.archived and d.created_at < now() - interval '3 days') as stale,
       (select count(*)::int from photos ph where ph.artisan_id = a.id) as photos,
@@ -130,7 +132,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <h2 id="h-artisans">Artisans</h2>
           <div className="scroll-x">
             <table className="data">
-              <thead><tr><th>Artisan</th><th>Site</th><th>Demandes (30 j)</th><th>Abonnement</th><th>Nom de domaine</th><th></th></tr></thead>
+              <thead><tr><th>Artisan</th><th>Site</th><th>Demandes (30 j)</th><th>Abonnement</th><th>CA apporté (30 j)</th><th>Commission</th><th>Nom de domaine</th><th></th></tr></thead>
               <tbody>
                 {artisans.map((a) => (
                   <tr key={a.id} style={a.active ? undefined : { opacity: 0.55 }}>
@@ -138,6 +140,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                     <td><a href={siteUrl(a)} target="_blank">Voir</a></td>
                     <td>{a.leads30}{a.last_lead ? <><br /><span className="muted small">dernière : {dateFr(a.last_lead)}</span></> : null}</td>
                     <td><span className={`badge ${['active', 'trialing'].includes(a.subscription_status) ? 'ok' : a.subscription_status === 'past_due' ? 'danger' : ''}`}>{a.subscription_status}</span></td>
+                    <td>{euros(Number(a.brought))}{a.last_commission !== null ? <><br /><span className="muted small">dernière commission : {euros(Number(a.last_commission))}</span></> : null}</td>
+                    <td>
+                      <form action={setRate} className="row" style={{ flexWrap: 'nowrap' }}>
+                        <input type="hidden" name="id" value={a.id} />
+                        <input name="rate" type="text" inputMode="decimal" defaultValue={Number(a.commission_rate) || ''} placeholder="0" aria-label={`Taux de commission de ${a.company_name} en pourcentage`} style={{ minHeight: 40, width: 62 }} />
+                        <span>%</span>
+                        <button className="btn quiet sm">OK</button>
+                      </form>
+                    </td>
                     <td>
                       <form action={setDomain} className="row" style={{ flexWrap: 'nowrap' }}>
                         <input type="hidden" name="id" value={a.id} />

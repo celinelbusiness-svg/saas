@@ -25,7 +25,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <Field label="Ville" name="city" maxLength={80} />
         </div>
         <Field label="Projet" hint="Ex. : remplacer la baignoire par une douche" name="project" maxLength={1000} />
+        <label className="check" style={{ marginTop: 8 }}>
+          <input type="checkbox" name="no_aid" />
+          <span><b>Chantier sans aide</b><br /><span className="muted small">Cochez si le client ne demande pas MaPrimeAdapt’ : pas d’AMO, et l’acompte est possible tout de suite.</span></span>
+        </label>
         <h2 style={{ marginTop: 8 }}>AMO du dossier</h2>
+        <p className="muted small">À laisser vide pour un chantier sans aide.</p>
         <div className="grid2">
           <Field label="Nom de l’AMO" name="amo_name" defaultValue={a.default_amo_name} maxLength={100} />
           <Field label="E-mail de l’AMO" name="amo_email" type="email" defaultValue={a.default_amo_email} />

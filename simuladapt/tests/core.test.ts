@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { computeTotals, euros, parseEuros, depositLines, balanceLines, type Line } from '../lib/money.ts'
+import { classifyAmoReply } from '../lib/amo-reply.ts'
 import { simulate, incomeCategory, estimateAid } from '../lib/baremes.ts'
 
 const lines: Line[] = [
@@ -50,4 +51,15 @@ test('simulation', () => {
   assert.equal(ko.rate, 0)
   assert.equal(estimateAid(3000000, 50), 1100000)
   assert.equal(estimateAid(1000000, 70), 700000)
+})
+
+test("lecture des réponses d'AMO", () => {
+  assert.equal(classifyAmoReply('Bonjour, le dossier a été déposé ce matin. Cordialement'), 'depose')
+  assert.equal(classifyAmoReply("Bonne nouvelle : accord de l'Anah reçu hier, vous pouvez planifier."), 'accord')
+  assert.equal(classifyAmoReply("Malheureusement le dossier est refusé par l'Anah."), 'refus')
+  assert.equal(classifyAmoReply("Le dossier n'est pas encore déposé, il manque l'avis d'imposition."), null)
+  assert.equal(classifyAmoReply("Avez-vous l'accord du client pour la date ?"), null)
+  assert.equal(classifyAmoReply("Le dossier sera déposé la semaine prochaine."), null)
+  assert.equal(classifyAmoReply("Merci, bien reçu.\n\nLe 3 mars, Durand a écrit :\n> le dossier a été déposé"), null)
+  assert.equal(classifyAmoReply("Dossier déposé le 2 mars. Nous attendons l'accord."), 'depose')
 })

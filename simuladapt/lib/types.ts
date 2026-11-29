@@ -68,6 +68,7 @@ export type Dossier = {
   amo_reminder_count: number
   amo_last_email_at: Date | null
   amo_paused: boolean
+  no_aid: boolean
   amo_status_at: Date | null
   archived: boolean
   created_at: Date

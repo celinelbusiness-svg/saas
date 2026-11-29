@@ -101,6 +101,7 @@ export async function createDossier(f: FormData) {
     values (${a.id}, 'manuel', ${str(f, 'first_name', 80)}, ${last}, ${email}, ${str(f, 'phone', 30)}, ${str(f, 'address')},
       ${str(f, 'postal_code', 10)}, ${str(f, 'city', 80)}, ${str(f, 'project', 1000)}, ${str(f, 'amo_name', 100)}, ${amoEmail}, ${newToken()})
     returning id`
+  if (f.get('no_aid') === 'on') await sql`update dossiers set no_aid = true, amo_name = '', amo_email = '' where id = ${row.id}`
   await logEvent(a.id, row.id, 'dossier', 'Dossier créé')
   redirect(`/app/dossiers/${row.id}?ok=cree`)
 }
@@ -138,6 +139,17 @@ export async function dossierFlag(f: FormData) {
   if (what === 'restaurer') await sql`update dossiers set archived = false where id = ${did} and artisan_id = ${a.id}`
   if (what === 'perdu') await sql`update dossiers set status = 'perdu' where id = ${did} and artisan_id = ${a.id} and status in ('nouveau','devis_envoye')`
   if (what === 'pause_amo') await sql`update dossiers set amo_paused = not amo_paused where id = ${did} and artisan_id = ${a.id}`
+  if (what === 'sans_aide') {
+    const r = await sql<{ no_aid: boolean }[]>`update dossiers set no_aid = not no_aid where id = ${did} and artisan_id = ${a.id} returning no_aid`
+    if (r[0]) await logEvent(a.id, did, 'dossier', r[0].no_aid ? 'Dossier passé « sans aide » : plus de suivi AMO' : "Dossier repassé « avec aide MaPrimeAdapt' »")
+  }
+  if (what === 'amo_statut') {
+    const st = str(f, 'statut', 20)
+    if (['devis_transmis', 'depose', 'accord', 'refus'].includes(st)) {
+      const r = await sql`update dossiers set amo_status = ${st}, amo_status_at = now(), amo_reminder_count = 0 where id = ${did} and artisan_id = ${a.id} returning id`
+      if (r.length) await logEvent(a.id, did, 'amo', "Statut AMO corrigé par l'artisan")
+    }
+  }
   if (what === 'accord_amo') {
     const r = await sql`update dossiers set amo_status = 'accord', amo_status_at = now() where id = ${did} and artisan_id = ${a.id} returning id`
     if (r.length) await logEvent(a.id, did, 'amo', "Accord de l'Anah noté par l'artisan")
@@ -257,7 +269,7 @@ export async function createInvoice(f: FormData) {
   if (kind === 'acompte') {
     // Dossier MaPrimeAdapt' : pas d'acompte avant l'accord de l'Anah.
     const d = await getDossier(a.id, quote.dossier_id)
-    if (d && (d.sim_eligible || d.amo_email) && d.amo_status !== 'accord') redirect(`/app/dossiers/${quote.dossier_id}?e=acompte`)
+    if (d && !d.no_aid && (d.sim_eligible || d.amo_email) && d.amo_status !== 'accord') redirect(`/app/dossiers/${quote.dossier_id}?e=acompte`)
     const percent = int(f, 'percent', 5, 90, 30)
     lines = depositLines(quote.lines, percent, quote.number ?? '')
     invoiceKind = 'acompte'

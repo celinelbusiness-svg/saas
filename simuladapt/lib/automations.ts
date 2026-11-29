@@ -5,6 +5,7 @@ import { estimateAid } from './baremes'
 import { buildSnapshot, logEvent, nextNumber, normalize } from './documents'
 import { purgeRateLimits } from './rate-limit'
 import { newToken } from './auth'
+import { classifyAmoReply, stripQuoted } from './amo-reply'
 import { ARTISAN_COLS, type Artisan, type Doc, type Dossier } from './types'
 
 const who = (d: Pick<Dossier, 'first_name' | 'last_name'>) => `${d.first_name} ${d.last_name}`.trim()
@@ -88,7 +89,7 @@ async function amoDocs(dossierId: string): Promise<Doc[]> {
 
 /** Transmet (ou retransmet) les pièces du dossier à l'AMO. */
 export async function notifyAmo(a: Artisan, d: Dossier, reason: 'devis' | 'facture' | 'relance'): Promise<boolean> {
-  if (!d.amo_email) return false
+  if (!d.amo_email || d.no_aid) return false
   const docs = await amoDocs(d.id)
   if (docs.length === 0) return false
   const subject =
@@ -291,13 +292,20 @@ export async function amoEmailReply(token: string, from: string, text: string): 
   if (!d) return false
   const a = await artisanById(d.artisan_id)
   if (!a) return false
-  const msg = text.trim().slice(0, 3000) || '(message vide)'
-  // Une réponse vaut signe de vie : la prochaine relance automatique est repoussée d'autant.
+  const msg = stripQuoted(text).slice(0, 3000) || '(message vide)'
+  // Le statut se met à jour tout seul quand la réponse est sans ambiguïté (jamais de retour en arrière).
+  const verdict = classifyAmoReply(text)
+  const order = { aucun: 0, devis_transmis: 1, depose: 2, accord: 3, refus: 3 } as Record<string, number>
+  if (verdict && d.amo_status !== verdict && (verdict === 'refus' || order[verdict] > (order[d.amo_status] ?? 0))) {
+    await amoUpdate(d.amo_token, verdict, `(lu automatiquement dans son e-mail) ${msg}`.slice(0, 1000))
+    return true
+  }
+  // Sinon : une réponse vaut signe de vie, la prochaine relance est repoussée, et l'artisan reçoit le message.
   await sql`update dossiers set amo_last_email_at = now() where id = ${d.id}`
   await logEvent(a.id, d.id, 'amo', `Réponse de l'AMO par e-mail : ${msg.slice(0, 600)}`)
   await mailArtisan(a, d.id, 'amo_reponse', `Réponse de l'AMO — dossier ${who(d)}`,
     p(`L'AMO du dossier de ${who(d)}${from ? ` (${from})` : ''} a répondu par e-mail :`) + p(msg) +
-    p("Si le dossier est déposé ou accordé, notez-le d'un clic dans le dossier : les relances s'adapteront.") +
+    p("Le statut du dossier n'a pas été modifié. Si besoin, changez-le d'un clic dans le dossier.") +
     button(appUrl(`/app/dossiers/${d.id}`), 'Ouvrir le dossier'))
   return true
 }
@@ -365,7 +373,7 @@ export async function runDaily() {
   // 3. AMO : relances jusqu'au dépôt, puis jusqu'à l'accord
   const amos = await sql<Dossier[]>`
     select ds.* from dossiers ds join artisans a on a.id = ds.artisan_id
-    where a.active and a.reminders_amo and not ds.archived and not ds.amo_paused and ds.amo_email <> ''
+    where a.active and a.reminders_amo and not ds.archived and not ds.amo_paused and not ds.no_aid and ds.amo_email <> ''
       and ds.status not in ('perdu','paye') and ds.amo_reminder_count < ${AMO_MAX} and ds.amo_last_email_at is not null
       and ((ds.amo_status = 'devis_transmis' and ds.amo_last_email_at::date + ${AMO_EVERY.devis_transmis}::int <= current_date)
         or (ds.amo_status = 'depose' and ds.amo_last_email_at::date + ${AMO_EVERY.depose}::int <= current_date))`

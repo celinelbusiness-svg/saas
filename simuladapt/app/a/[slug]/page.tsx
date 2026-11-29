@@ -26,7 +26,8 @@ export default async function Page({ params }: P) {
   return (
     <>
       <section className="hero">
-        <div className="wrap">
+        <div className={`wrap ${s.photos[0] ? 'hero-grid' : ''}`}>
+         <div>
           <h1>Salle de bain senior et PMR{place ? ` à ${place}` : ''}</h1>
           <p>{s.intro || 'Douche de plain-pied, barres d’appui, WC surélevé : nous adaptons votre salle de bain pour que vous restiez chez vous, en sécurité et en toute autonomie.'}</p>
           <div className="row">
@@ -39,6 +40,8 @@ export default async function Page({ params }: P) {
             {s.years_experience > 0 && <li>{s.years_experience} ans d’expérience</li>}
             {badges.map((b) => <li key={b}>{b}</li>)}
           </ul>
+         </div>
+         {s.photos[0] && <img className="hero-photo" src={`/img/${s.photos[0].id}`} alt={s.photos[0].caption || `Salle de bain adaptée réalisée par ${s.company_name}`} width={640} height={480} fetchPriority="high" />}
         </div>
       </section>
       <main className="wrap site-main">

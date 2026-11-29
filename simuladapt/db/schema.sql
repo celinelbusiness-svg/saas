@@ -223,13 +223,27 @@ create table if not exists stripe_events (
   received_at timestamptz not null default now()
 );
 
+-- ───────── Version 3 : dossiers sans aide, commission sur le chiffre d'affaires apporté ─────────
+alter table dossiers add column if not exists no_aid boolean not null default false;
+alter table artisans add column if not exists commission_rate numeric(4,1) not null default 0;
+create table if not exists commissions (
+  artisan_id uuid not null references artisans(id) on delete cascade,
+  month date not null,
+  base bigint not null,                             -- chiffre d'affaires HT apporté par le site, en centimes
+  rate numeric(4,1) not null,
+  amount bigint not null,
+  stripe_item text,
+  created_at timestamptz not null default now(),
+  primary key (artisan_id, month)
+);
+
 -- Supabase expose automatiquement les tables via son API publique (PostgREST).
 -- On active RLS sans aucune règle : l'API publique ne voit donc rien ;
 -- seule l'application (connexion directe côté serveur) accède aux données.
 do $$
 declare t text;
 begin
-  foreach t in array array['artisans','sessions','password_resets','dossiers','documents','counters','catalog_items','events','emails','rate_limits','photos','keywords','rank_checks','cron_runs','stripe_events']
+  foreach t in array array['artisans','sessions','password_resets','dossiers','documents','counters','catalog_items','events','emails','rate_limits','photos','keywords','rank_checks','cron_runs','stripe_events','commissions']
   loop
     execute format('alter table %I enable row level security', t);
   end loop;

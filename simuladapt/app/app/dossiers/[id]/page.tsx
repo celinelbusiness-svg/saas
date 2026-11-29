@@ -78,7 +78,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </>
         ) : quote.status === 'accepte' && !hasFinal ? (
           <>
-            {d.amo_email && d.amo_status !== 'accord' && (
+            {d.amo_email && !d.no_aid && d.amo_status !== 'accord' && (
               <div className="alert info">En attente de l’AMO ({AMO_LABEL[d.amo_status]}). Ne démarrez pas les travaux avant le dépôt du dossier à l’Anah.</div>
             )}
             <form action={createInvoice}>
@@ -86,7 +86,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <input type="hidden" name="kind" value="finale" />
               <button className="btn big">Travaux terminés : créer la facture</button>
             </form>
-            {(d.sim_eligible || d.amo_email) && d.amo_status !== 'accord' ? (
+            {!d.no_aid && (d.sim_eligible || d.amo_email) && d.amo_status !== 'accord' ? (
               <p className="muted small" style={{ marginTop: 10 }}>Dossier MaPrimeAdapt’ : l’acompte sera possible dès l’accord de l’Anah.</p>
             ) : (
               <details style={{ marginTop: 10 }}>
@@ -132,6 +132,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         )}
       </section>
 
+      {d.no_aid ? (
+        <section className="card">
+          <div className="row between">
+            <span><b>Chantier sans aide</b><br /><span className="muted small">Pas d’AMO, pas de dossier Anah : devis, facture et relances client uniquement.</span></span>
+            <form action={dossierFlag}><Hidden id={d.id} /><input type="hidden" name="what" value="sans_aide" /><button className="btn quiet sm">Passer en dossier avec aide</button></form>
+          </div>
+        </section>
+      ) : (
+        <>
       <section className="card" aria-labelledby="amo">
         <div className="row between">
           <h2 id="amo" style={{ margin: 0 }}>AMO (dossier MaPrimeAdapt’)</h2>
@@ -148,8 +157,16 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <div className="row">
               <form action={resendAmo}><Hidden id={d.id} /><button className="btn secondary sm">Renvoyer les pièces à l’AMO</button></form>
               <form action={dossierFlag}><Hidden id={d.id} /><input type="hidden" name="what" value="pause_amo" /><button className="btn quiet sm">{d.amo_paused ? 'Reprendre les relances' : 'Mettre les relances en pause'}</button></form>
-              {d.amo_status !== 'accord' && <form action={dossierFlag}><Hidden id={d.id} /><input type="hidden" name="what" value="accord_amo" /><button className="btn quiet sm">J’ai eu l’accord de l’Anah</button></form>}
+              
             </div>
+            <form action={dossierFlag} className="row" style={{ marginTop: 12 }}>
+              <Hidden id={d.id} /><input type="hidden" name="what" value="amo_statut" />
+              <label htmlFor="statut" style={{ margin: 0 }} className="small">Corriger l’étape :</label>
+              <select id="statut" name="statut" defaultValue={d.amo_status} style={{ width: 'auto', minHeight: 40 }}>
+                <option value="devis_transmis">Devis transmis</option><option value="depose">Dossier déposé</option><option value="accord">Accord de l’Anah</option><option value="refus">Refus de l’Anah</option>
+              </select>
+              <button className="btn quiet sm">OK</button>
+            </form>
           </>
         ) : (
 <>
@@ -160,6 +177,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </>
         )}
       </section>
+
+          <form action={dossierFlag} style={{ margin: '-8px 0 16px' }}><Hidden id={d.id} /><input type="hidden" name="what" value="sans_aide" /><button className="btn quiet sm">Ce chantier est sans aide</button></form>
+        </>
+      )}
 
       {d.source === 'simulateur' && (
         <section className="card" aria-labelledby="sim">

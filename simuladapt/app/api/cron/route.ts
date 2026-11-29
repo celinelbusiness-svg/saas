@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { runDaily } from '@/lib/automations'
 import { checkRanks } from '@/lib/rank'
+import { runCommissions } from '@/lib/commission'
 import { sql } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   const expected = Buffer.from(`Bearer ${secret}`)
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return Response.json({ error: 'Non autorisé' }, { status: 401 })
   try {
-    const result = { ...(await runDaily()), classement: await checkRanks() }
+    const result = { ...(await runDaily()), classement: await checkRanks(), commissions: await runCommissions() }
     await sql`insert into cron_runs (result) values (${sql.json(result as any)})`
     return Response.json({ ok: true, ...result })
   } catch (e) {

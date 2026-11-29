@@ -29,6 +29,7 @@ export function SiteShell({ s, base, children }: { s: Site; base: string; childr
           <Link href={base || '/'} className="logo">{s.company_name}</Link>
           <nav className="nav site-nav" aria-label="Menu principal">
             <Link href={`${base}/salle-de-bain-senior`}>Nos travaux</Link>
+            <Link href={`${base}/remplacement-baignoire-douche`}>Baignoire → douche</Link>
             <Link href={`${base}/aides-maprimeadapt`}>Aides</Link>
             <Link href={`${base}/contact`}>Contact</Link>
           </nav>
@@ -47,6 +48,7 @@ export function SiteShell({ s, base, children }: { s: Site; base: string; childr
               <b>Nos prestations</b>
               <p className="small">
                 <Link href={`${base}/salle-de-bain-senior`}>Salle de bain senior et PMR</Link><br />
+                <Link href={`${base}/remplacement-baignoire-douche`}>Remplacement de baignoire par une douche</Link><br />
                 <Link href={`${base}/aides-maprimeadapt`}>Simulateur MaPrimeAdapt’</Link><br />
                 <Link href={`${base}/contact`}>Devis gratuit</Link>
               </p>

@@ -53,3 +53,10 @@ export async function runRanks() {
   await checkRanks(true)
   redirect('/admin#classement')
 }
+
+export async function setRate(f: FormData) {
+  await requireAdmin()
+  const rate = Math.min(30, Math.max(0, parseFloat(str(f, 'rate', 6).replace(',', '.')) || 0))
+  await sql`update artisans set commission_rate = ${rate} where id = ${uuid(f)}`
+  redirect('/admin#artisans')
+}
