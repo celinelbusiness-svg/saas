@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
         <Field label="Nom de votre entreprise" name="company_name" autoComplete="organization" required maxLength={100} />
         <Field label="Votre e-mail" name="email" type="email" autoComplete="email" required />
         <Field label="Choisissez un mot de passe" hint="10 caractères minimum" name="password" type="password" autoComplete="new-password" required minLength={10} />
-        {process.env.SIGNUP_CODE && <Field label="Code d’invitation" name="code" required />}
+        {(process.env.SIGNUP_CODE || process.env.ADMIN_SIGNUP_CODE) && <Field label="Code d’invitation" name="code" required={Boolean(process.env.SIGNUP_CODE)} />}
         <div className="hp" aria-hidden="true">
           <label htmlFor="site">Ne pas remplir</label>
           <input id="site" name="site" type="text" tabIndex={-1} autoComplete="off" />

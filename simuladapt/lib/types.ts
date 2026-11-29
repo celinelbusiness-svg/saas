@@ -28,6 +28,17 @@ export type Artisan = {
   weekly_digest: boolean
   onboarded: boolean
   active: boolean
+  site_domain: string | null
+  zones: string[]
+  years_experience: number
+  certifications: string
+  google_review_url: string
+  hours: string
+  stripe_customer_id: string | null
+  subscription_status: string
+  trial_ends_at: Date
+  current_period_end: Date | null
+  created_at: Date
 }
 
 export type Dossier = {
@@ -109,7 +120,8 @@ export const ARTISAN_COLS = [
   'id', 'email', 'company_name', 'slug', 'contact_name', 'phone', 'address', 'postal_code', 'city', 'siret', 'legal_form',
   'vat_number', 'vat_exempt', 'insurance', 'iban', 'intro', 'service_area', 'default_amo_name', 'default_amo_email',
   'quote_validity_days', 'payment_terms_days', 'legal_mentions', 'reminders_client', 'reminders_amo', 'weekly_digest',
-  'onboarded', 'active',
+  'onboarded', 'active', 'site_domain', 'zones', 'years_experience', 'certifications', 'google_review_url', 'hours',
+  'stripe_customer_id', 'subscription_status', 'trial_ends_at', 'current_period_end', 'created_at',
 ] as const
 
 export const STATUS_LABEL: Record<string, string> = {

@@ -9,6 +9,8 @@ import { balanceLines, computeTotals, depositLines, parseEuros, VAT_RATES, type 
 import { getDoc, getDossier, logEvent, nextNumber, parseLines } from '@/lib/documents'
 import { cancelInvoice, markPaid, notifyAmo, sendInvoice, sendQuote } from '@/lib/automations'
 import type { Artisan, Doc } from '@/lib/types'
+import { defaultZones, ZONES } from '@/lib/zones'
+import { ensureKeywords } from '@/lib/rank'
 
 const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? '').trim().slice(0, max)
 const int = (f: FormData, k: string, min: number, max: number, def: number) => {
@@ -43,6 +45,14 @@ export async function saveProfile(f: FormData) {
       default_amo_name = ${str(f, 'default_amo_name', 100)}, default_amo_email = ${amoEmail},
       onboarded = true
     where id = ${a.id}`
+  // Première configuration : on propose d'office le secteur de l'artisan et ses voisins.
+  if (a.zones.length === 0) {
+    const zones = defaultZones(str(f, 'postal_code', 10))
+    if (zones.length) {
+      await sql`update artisans set zones = ${zones} where id = ${a.id}`
+      await ensureKeywords(a.id, zones)
+    }
+  }
   if (back === '/app/bienvenue') redirect('/app')
   redirect('/app/reglages?ok=enregistre')
 }
@@ -51,7 +61,6 @@ export async function saveSettings(f: FormData) {
   const a = await requireArtisan()
   await sql`
     update artisans set
-      intro = ${str(f, 'intro', 600)}, service_area = ${str(f, 'service_area', 200)},
       quote_validity_days = ${int(f, 'quote_validity_days', 7, 180, 30)}, payment_terms_days = ${int(f, 'payment_terms_days', 0, 60, 30)},
       legal_mentions = ${str(f, 'legal_mentions', 1500)},
       reminders_client = ${f.get('reminders_client') === 'on'}, reminders_amo = ${f.get('reminders_amo') === 'on'},
@@ -246,6 +255,9 @@ export async function createInvoice(f: FormData) {
   let lines: Line[]
   let invoiceKind: string
   if (kind === 'acompte') {
+    // Dossier MaPrimeAdapt' : pas d'acompte avant l'accord de l'Anah.
+    const d = await getDossier(a.id, quote.dossier_id)
+    if (d && (d.sim_eligible || d.amo_email) && d.amo_status !== 'accord') redirect(`/app/dossiers/${quote.dossier_id}?e=acompte`)
     const percent = int(f, 'percent', 5, 90, 30)
     lines = depositLines(quote.lines, percent, quote.number ?? '')
     invoiceKind = 'acompte'
@@ -276,4 +288,42 @@ export async function voidInvoice(f: FormData) {
   if (!doc) redirect('/app')
   const ok = await cancelInvoice(a, doc.id)
   redirect(`/app/dossiers/${doc.dossier_id}?${ok ? 'ok=annule' : 'e=introuvable'}`)
+}
+
+// ───────────── Mon site ─────────────
+
+export async function saveSite(f: FormData) {
+  const a = await requireArtisan()
+  const allowed = new Set(ZONES.map((z) => z.slug))
+  const zones = f.getAll('zones').map(String).filter((z) => allowed.has(z)).slice(0, 12)
+  // La zone principale (celle du titre du site) passe en premier.
+  const main = str(f, 'main_zone', 40)
+  const ordered = zones.includes(main) ? [main, ...zones.filter((z) => z !== main)] : zones
+  const review = str(f, 'google_review_url', 300)
+  await sql`
+    update artisans set intro = ${str(f, 'intro', 600)}, service_area = ${str(f, 'service_area', 200)}, zones = ${ordered},
+      years_experience = ${int(f, 'years_experience', 0, 80, 0)}, certifications = ${str(f, 'certifications', 200)},
+      google_review_url = ${/^https:\/\/[^\s"'<>]+$/.test(review) ? review : ''}, hours = ${str(f, 'hours', 120)}
+    where id = ${a.id}`
+  await ensureKeywords(a.id, ordered)
+  redirect('/app/site?ok=enregistre')
+}
+
+export async function addPhoto(f: FormData) {
+  const a = await requireArtisan()
+  const file = f.get('photo')
+  if (!(file instanceof File) || file.size === 0 || file.size > 900_000) redirect('/app/site?e=photo#photos')
+  const buf = Buffer.from(await file.arrayBuffer())
+  // On n'accepte que de vrais JPEG (vérification des premiers octets, pas du nom du fichier).
+  if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) redirect('/app/site?e=photo#photos')
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from photos where artisan_id = ${a.id}`
+  if (n >= 12) redirect('/app/site?e=photos_max#photos')
+  await sql`insert into photos (artisan_id, data, caption, position) values (${a.id}, ${buf}, ${str(f, 'caption', 120)}, ${n})`
+  redirect('/app/site?ok=enregistre#photos')
+}
+
+export async function deletePhoto(f: FormData) {
+  const a = await requireArtisan()
+  await sql`delete from photos where id = ${id(f)} and artisan_id = ${a.id}`
+  redirect('/app/site#photos')
 }

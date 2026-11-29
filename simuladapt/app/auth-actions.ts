@@ -6,6 +6,7 @@ import { clientIp, createSession, destroySession, fakeVerify, hashPassword, newT
 import { allow } from '@/lib/rate-limit'
 import { appUrl, button, isEmail, layout, p, sendEmail } from '@/lib/mail'
 import { DEFAULT_CATALOG, DEFAULT_MENTIONS } from '@/lib/documents'
+import { isAdminEmail } from '@/lib/stripe'
 
 const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? '').trim().slice(0, max)
 
@@ -27,7 +28,9 @@ export async function signup(f: FormData) {
   const email = str(f, 'email').toLowerCase()
   const password = String(f.get('password') ?? '')
   const required = process.env.SIGNUP_CODE
-  if (required && str(f, 'code') !== required) redirect('/inscription?e=code')
+  if (required && !isAdminEmail(email) && str(f, 'code') !== required) redirect('/inscription?e=code')
+  // Une adresse d'administration ne peut être inscrite qu'avec le code secret réservé à cet usage.
+  if (isAdminEmail(email) && (!process.env.ADMIN_SIGNUP_CODE || str(f, 'code') !== process.env.ADMIN_SIGNUP_CODE)) redirect('/inscription?e=code')
   if (company.length < 2 || !isEmail(email)) redirect('/inscription?e=champs')
   if (!passwordOk(password)) redirect('/inscription?e=mdp')
   if (f.get('cgu') !== 'on') redirect('/inscription?e=cgu')

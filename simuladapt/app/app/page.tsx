@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { requireArtisan } from '@/lib/auth'
 import { sql } from '@/lib/db'
-import { appUrl } from '@/lib/mail'
+import { siteUrl } from '@/lib/site'
 import { euros } from '@/lib/money'
 import { AMO_LABEL, STATUS_LABEL, type Dossier } from '@/lib/types'
 import { CopyButton } from '@/components/copy'
@@ -47,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       else if (d.status === 'devis_accepte' && !d.has_invoice && (d.amo_status === 'accord' || !d.amo_email)) todos.push({ href: `/app/dossiers/${d.id}`, title: `Facturer ${name(d)}`, sub: d.amo_status === 'accord' ? 'Accord de l’Anah reçu : la facture se crée en un clic une fois les travaux faits.' : 'Devis accepté.' })
     }
   const nouveaux = rows.filter((d) => d.status === 'nouveau').length
-  const publicUrl = appUrl(`/a/${a.slug}`)
+  const publicUrl = siteUrl(a)
 
   return (
     <>
@@ -85,7 +85,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
 
           <div className="card">
-            <h2>Votre simulateur d’aides</h2>
+            <h2>Votre site et son simulateur d’aides</h2>
             <p className="muted small">Partagez ce lien (site, Google, Facebook, SMS). Chaque personne qui remplit le simulateur arrive ici, dans « À faire ».</p>
             <div className="row">
               <a href={publicUrl} target="_blank" className="grow" style={{ wordBreak: 'break-all' }}>{publicUrl}</a>

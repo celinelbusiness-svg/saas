@@ -66,26 +66,37 @@ export async function sendEmail(m: Mail): Promise<boolean> {
     insert into emails (artisan_id, dossier_id, kind, to_email, subject, html)
     values (${m.artisanId ?? null}, ${m.dossierId ?? null}, ${m.kind}, ${m.to}, ${subject}, ${m.sensitive ? '[contenu non conservé]' : m.html})
     returning id`
-  const key = process.env.RESEND_API_KEY
-  if (!key) {
+  const brevo = process.env.BREVO_API_KEY
+  const resend = process.env.RESEND_API_KEY
+  if (!brevo && !resend) {
     await sql`update emails set status = 'simule' where id = ${row.id}`
     return true
   }
+  const fromName = headerSafe(m.fromName ?? 'SimulAdapt', 60)
+  const fromEmail = process.env.MAIL_FROM ?? 'onboarding@resend.dev'
+  const replyTo = m.replyTo && isEmail(m.replyTo) ? m.replyTo : null
   try {
-    const from = `${headerSafe(m.fromName ?? 'SimulAdapt', 60)} <${process.env.MAIL_FROM ?? 'onboarding@resend.dev'}>`
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from,
-        to: [m.to],
-        subject,
-        html: m.html,
-        ...(m.replyTo && isEmail(m.replyTo) ? { reply_to: m.replyTo } : {}),
-      }),
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 300)}`)
+    // Brevo (hébergé en France/UE) est utilisé en priorité s'il est configuré ; sinon Resend.
+    const res = brevo
+      ? await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: { 'api-key': brevo, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            sender: { name: fromName, email: fromEmail },
+            to: [{ email: m.to }],
+            subject,
+            htmlContent: m.html,
+            ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+          }),
+          signal: AbortSignal.timeout(10_000),
+        })
+      : await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${resend}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: `${fromName} <${fromEmail}>`, to: [m.to], subject, html: m.html, ...(replyTo ? { reply_to: replyTo } : {}) }),
+          signal: AbortSignal.timeout(10_000),
+        })
+    if (!res.ok) throw new Error(`${brevo ? 'Brevo' : 'Resend'} ${res.status}: ${(await res.text()).slice(0, 300)}`)
     await sql`update emails set status = 'envoye' where id = ${row.id}`
     return true
   } catch (e) {

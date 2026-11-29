@@ -1,72 +1,104 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { sql } from '@/lib/db'
-import { BAREME_YEAR, PLAFOND_TRAVAUX_HT } from '@/lib/baremes'
-import { submitSimulation } from '@/app/public-actions'
-import { Simulator } from '@/components/simulator'
-import { Flash, SiteFooter } from '@/components/ui'
+import { loadSite, pageMeta, placeName, SERVICES, siteBase, telHref } from '@/lib/site'
+import { zonesOf } from '@/lib/zones'
+import { Cta, Faq } from '@/components/site'
 
-type Pub = { company_name: string; slug: string; phone: string; city: string; intro: string; service_area: string }
+type P = { params: Promise<{ slug: string }> }
 
-async function load(slug: string): Promise<Pub | null> {
-  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null
-  const rows = await sql<Pub[]>`select company_name, slug, phone, city, intro, service_area from artisans where slug = ${slug} and active`
-  return rows[0] ?? null
+export async function generateMetadata({ params }: P): Promise<Metadata> {
+  const s = await loadSite((await params).slug)
+  if (!s) return {}
+  const place = placeName(s)
+  return pageMeta(s, '', `Salle de bain senior et PMR${place ? ` à ${place}` : ''} | ${s.company_name}`,
+    `${s.company_name} adapte votre salle de bain${place ? ` à ${place}` : ''} : douche de plain-pied, barres d’appui, WC surélevé. Devis gratuit et simulation MaPrimeAdapt’ (jusqu’à 70 % d’aide).`)
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const a = await load((await params).slug)
-  if (!a) return {}
-  return {
-    title: `${a.company_name} — salle de bain adaptée et simulation MaPrimeAdapt’`,
-    description: `Estimez en 2 minutes votre aide MaPrimeAdapt’ pour adapter votre salle de bain avec ${a.company_name}${a.city ? ` (${a.city})` : ''}.`,
-  }
-}
-
-export default async function Page({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ e?: string; res?: string }> }) {
-  const a = await load((await params).slug)
-  if (!a) notFound()
-  const { e, res } = await searchParams
-  const rate = res === '70' ? 70 : res === '50' ? 50 : res === '0' ? 0 : null
+export default async function Page({ params }: P) {
+  const { slug } = await params
+  const s = await loadSite(slug)
+  if (!s) notFound()
+  const base = await siteBase(slug)
+  const place = placeName(s)
+  const zones = zonesOf(s.zones)
+  const badges = s.certifications.split(',').map((c) => c.trim()).filter(Boolean)
   return (
     <>
       <section className="hero">
-        <div className="wrap narrow">
-          <p style={{ fontWeight: 700, opacity: 1, marginBottom: 6 }}>{a.company_name}{a.city ? ` · ${a.city}` : ''}</p>
-          <h1>Une salle de bain sûre et adaptée, financée jusqu’à 70 % par MaPrimeAdapt’</h1>
-          <p>{a.intro || 'Douche de plain-pied, barres d’appui, WC surélevé : nous adaptons votre salle de bain pour rester chez vous en sécurité.'}</p>
-          {a.service_area && <p className="small">Zone d’intervention : {a.service_area}</p>}
+        <div className="wrap">
+          <h1>Salle de bain senior et PMR{place ? ` à ${place}` : ''}</h1>
+          <p>{s.intro || 'Douche de plain-pied, barres d’appui, WC surélevé : nous adaptons votre salle de bain pour que vous restiez chez vous, en sécurité et en toute autonomie.'}</p>
+          <div className="row">
+            <Link className="btn" href={`${base}/aides-maprimeadapt#simulateur`}>Simuler mon aide MaPrimeAdapt’</Link>
+            {s.phone && <a className="btn ghost" href={telHref(s.phone)}>Appeler le {s.phone}</a>}
+          </div>
+          <ul className="ticks">
+            <li>Jusqu’à 70 % des travaux financés par MaPrimeAdapt’</li>
+            <li>Devis gratuit, sans engagement</li>
+            {s.years_experience > 0 && <li>{s.years_experience} ans d’expérience</li>}
+            {badges.map((b) => <li key={b}>{b}</li>)}
+          </ul>
         </div>
       </section>
-      <main className="wrap narrow" id="resultat" style={{ scrollMarginTop: 10 }}>
-        <Flash e={e} />
-        {rate === null ? (
-          <>
-            <h2 style={{ marginTop: 8 }}>Estimez votre aide en 2 minutes</h2>
-            <Simulator slug={a.slug} action={submitSimulation} />
-          </>
-        ) : (
-          <div className="card" role="status">
-            {rate > 0 ? (
-              <>
-                <span className="badge ok">Bonne nouvelle</span>
-                <p style={{ margin: '12px 0 4px' }}>D’après vos réponses, MaPrimeAdapt’ pourrait financer</p>
-                <p className="result-amount">{rate} % de vos travaux</p>
-                <p>soit jusqu’à <b>{((PLAFOND_TRAVAUX_HT * rate) / 100).toLocaleString('fr-FR')} €</b> d’aide (travaux plafonnés à {PLAFOND_TRAVAUX_HT.toLocaleString('fr-FR')} € HT).</p>
-              </>
-            ) : (
-              <>
-                <span className="badge warn">Résultat</span>
-                <p style={{ marginTop: 12 }}>D’après vos réponses, vous ne semblez pas remplir les conditions de MaPrimeAdapt’. D’autres aides existent parfois (caisse de retraite, collectivités) : nous en parlerons ensemble.</p>
-              </>
-            )}
-            <div className="alert info"><b>{a.company_name}</b> vous recontacte très vite pour un devis gratuit. Votre résultat vous a aussi été envoyé par e-mail.</div>
-            {a.phone && <a className="btn big" href={`tel:${a.phone.replace(/[^\d+]/g, '')}`}>Appeler le {a.phone}</a>}
+      <main className="wrap site-main">
+        <section aria-labelledby="prestations">
+          <h2 id="prestations">Une salle de bain sûre, pensée pour durer</h2>
+          <p className="lead">La salle de bain est la pièce où surviennent le plus de chutes à domicile. Quelques aménagements bien choisis suffisent à la rendre sûre, sans lui donner un aspect médical.</p>
+          <div className="features">
+            {SERVICES.slice(0, 3).map((x) => (
+              <div className="card" key={x.title}><h3>{x.title}</h3><p className="muted">{x.text}</p></div>
+            ))}
           </div>
+          <p><Link href={`${base}/salle-de-bain-senior`}>Voir tous nos aménagements pour seniors et personnes à mobilité réduite →</Link></p>
+        </section>
+
+        <section aria-labelledby="etapes">
+          <h2 id="etapes">Comment ça se passe ?</h2>
+          <ol className="steps-list">
+            <li><b>Vous faites la simulation.</b> En 2 minutes, vous savez si vous avez droit à MaPrimeAdapt’ et à quel taux.</li>
+            <li><b>Nous venons chez vous.</b> Visite gratuite, prise de mesures et conseils, puis devis détaillé.</li>
+            <li><b>Votre dossier d’aide est monté.</b> Un assistant à maîtrise d’ouvrage (AMO) dépose la demande auprès de l’Anah ; nous lui transmettons directement les pièces.</li>
+            <li><b>Nous réalisons les travaux.</b> En 3 à 5 jours le plus souvent, une fois l’accord reçu.</li>
+          </ol>
+        </section>
+
+        {s.photos.length > 0 && (
+          <section aria-labelledby="realisations">
+            <h2 id="realisations">Nos réalisations</h2>
+            <div className="gallery">
+              {s.photos.map((ph) => (
+                <figure key={ph.id}>
+                  <img src={`/img/${ph.id}`} alt={ph.caption || `Salle de bain adaptée réalisée par ${s.company_name}`} loading="lazy" width={800} height={600} />
+                  {ph.caption && <figcaption>{ph.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          </section>
         )}
-        <p className="muted small">Simulation indicative, calculée avec les barèmes {BAREME_YEAR} de l’Anah. Seule l’Anah décide de l’attribution et du montant de l’aide, après dépôt du dossier par un assistant à maîtrise d’ouvrage (AMO).</p>
+
+        <Cta s={s} base={base} />
+
+        {zones.length > 0 && (
+          <section aria-labelledby="zones">
+            <h2 id="zones">Nous intervenons près de chez vous</h2>
+            <p className="lead">{s.service_area || `${s.company_name} se déplace gratuitement pour le devis dans les secteurs suivants :`}</p>
+            <div className="chips">
+              {zones.map((z) => <Link key={z.slug} className="chip" href={`${base}/salle-de-bain-senior/${z.slug}`}>Salle de bain senior {z.name}</Link>)}
+            </div>
+          </section>
+        )}
+
+        {s.google_review_url && (
+          <section className="card" style={{ textAlign: 'center' }}>
+            <h2>Ce que disent nos clients</h2>
+            <p className="muted">Consultez les avis laissés par nos clients sur notre fiche Google.</p>
+            <a className="btn secondary" href={s.google_review_url} target="_blank" rel="noopener noreferrer">Voir nos avis Google</a>
+          </section>
+        )}
+
+        <Faq s={s} place={place} />
       </main>
-      <SiteFooter />
     </>
   )
 }

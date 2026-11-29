@@ -169,13 +169,67 @@ create table if not exists rate_limits (
   primary key (key, window_start)
 );
 
+-- ───────── Version 2 : site vitrine, abonnement, suivi du référencement ─────────
+alter table artisans add column if not exists site_domain text;
+alter table artisans add column if not exists zones text[] not null default '{}';
+alter table artisans add column if not exists years_experience int not null default 0;
+alter table artisans add column if not exists certifications text not null default '';
+alter table artisans add column if not exists google_review_url text not null default '';
+alter table artisans add column if not exists hours text not null default '';
+alter table artisans add column if not exists stripe_customer_id text;
+alter table artisans add column if not exists subscription_status text not null default 'aucun';
+alter table artisans add column if not exists trial_ends_at timestamptz not null default now() + interval '14 days';
+alter table artisans add column if not exists current_period_end timestamptz;
+create unique index if not exists artisans_site_domain_idx on artisans(site_domain) where site_domain is not null;
+
+create table if not exists photos (
+  id uuid primary key default gen_random_uuid(),
+  artisan_id uuid not null references artisans(id) on delete cascade,
+  data bytea not null,
+  caption text not null default '',
+  position int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists photos_artisan_idx on photos(artisan_id, position);
+
+create table if not exists keywords (
+  id uuid primary key default gen_random_uuid(),
+  artisan_id uuid not null references artisans(id) on delete cascade,
+  keyword text not null,
+  last_position int,
+  last_checked_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (artisan_id, keyword)
+);
+
+create table if not exists rank_checks (
+  id bigserial primary key,
+  keyword_id uuid not null references keywords(id) on delete cascade,
+  position int,                                     -- null = absent des 100 premiers résultats
+  url text not null default '',
+  checked_at timestamptz not null default now()
+);
+create index if not exists rank_checks_kw_idx on rank_checks(keyword_id, checked_at desc);
+
+create table if not exists cron_runs (
+  id bigserial primary key,
+  ran_at timestamptz not null default now(),
+  result jsonb not null default '{}',
+  error text
+);
+
+create table if not exists stripe_events (
+  id text primary key,
+  received_at timestamptz not null default now()
+);
+
 -- Supabase expose automatiquement les tables via son API publique (PostgREST).
 -- On active RLS sans aucune règle : l'API publique ne voit donc rien ;
 -- seule l'application (connexion directe côté serveur) accède aux données.
 do $$
 declare t text;
 begin
-  foreach t in array array['artisans','sessions','password_resets','dossiers','documents','counters','catalog_items','events','emails','rate_limits']
+  foreach t in array array['artisans','sessions','password_resets','dossiers','documents','counters','catalog_items','events','emails','rate_limits','photos','keywords','rank_checks','cron_runs','stripe_events']
   loop
     execute format('alter table %I enable row level security', t);
   end loop;

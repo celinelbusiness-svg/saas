@@ -1,9 +1,7 @@
 import { requireArtisan } from '@/lib/auth'
 import { sql } from '@/lib/db'
-import { appUrl } from '@/lib/mail'
 import { euros, formatRate, VAT_RATES } from '@/lib/money'
 import { CompanyForm } from '@/components/company-form'
-import { CopyButton } from '@/components/copy'
 import { Field, Flash } from '@/components/ui'
 import { addCatalogItem, deleteCatalogItem, saveSettings } from '../actions'
 
@@ -13,7 +11,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const a = await requireArtisan()
   const { e, ok } = await searchParams
   const items = await sql<Item[]>`select id, label, unit, unit_price, vat_rate from catalog_items where artisan_id = ${a.id} order by position, label`
-  const publicUrl = appUrl(`/a/${a.slug}`)
   return (
     <>
       <h1>Réglages</h1>
@@ -38,16 +35,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <Field label="Validité des devis (jours)" name="quote_validity_days" type="number" defaultValue={a.quote_validity_days} inputMode="numeric" />
           <Field label="Délai de paiement des factures (jours)" name="payment_terms_days" type="number" defaultValue={a.payment_terms_days} inputMode="numeric" />
         </div>
-        <h2 style={{ marginTop: 10 }}>Votre page simulateur</h2>
-        <div className="row" style={{ marginBottom: 12 }}>
-          <a href={publicUrl} target="_blank" className="grow" style={{ wordBreak: 'break-all' }}>{publicUrl}</a>
-          <CopyButton text={publicUrl} />
-        </div>
-        <div className="field">
-          <label htmlFor="intro">Texte de présentation<span className="hint">Deux ou trois phrases sur votre entreprise, affichées en haut de la page.</span></label>
-          <textarea id="intro" name="intro" defaultValue={a.intro} maxLength={600} />
-        </div>
-        <Field label="Zone d’intervention" hint="Ex. : Lyon et 40 km autour" name="service_area" defaultValue={a.service_area} />
         <div className="field">
           <label htmlFor="legal_mentions">Mentions en bas de vos devis et factures</label>
           <textarea id="legal_mentions" name="legal_mentions" defaultValue={a.legal_mentions} maxLength={1500} />

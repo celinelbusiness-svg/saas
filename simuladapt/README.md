@@ -11,7 +11,18 @@ simulateur MaPrimeAdapt', devis et factures, relances automatiques des clients e
 | **Artisan** | Crée le devis en touchant ses prestations, clique « Envoyer », puis « Créer la facture », puis « J'ai été payé » | Relances devis (J+3, J+7, J+14), relances factures (1, 8, 15 jours après l'échéance), copie des pièces à l'AMO, récapitulatif du lundi |
 | **AMO** | Rien à saisir, aucun compte : il clique sur un bouton dans l'e-mail (« dossier déposé », « accord de l'Anah ») | Reçoit devis et facture, est relancé chaque semaine jusqu'au dépôt puis toutes les 3 semaines jusqu'à l'accord |
 
-## Mise en ligne (Vercel + Supabase + Resend)
+## Version 2
+
+- **Site vitrine référencé par artisan** : accueil, travaux, aides + simulateur, contact, et une page par zone desservie (`/salle-de-bain-senior/paris-17`…), avec titres et descriptions propres, adresse canonique, données structurées (entreprise locale, FAQ, fil d'Ariane), `sitemap.xml` et `robots.txt`. Fonctionne sous `/a/<artisan>` ou sur le nom de domaine propre de l'artisan (`proxy.ts`).
+- **Mon site** (espace artisan) : zones cochées, présentation, labels, photos de réalisations.
+- **Pilotage** (`/admin`, réservé à `ADMIN_EMAILS`) : chiffres, anomalies, classement Google par mot-clé avec alerte e-mail si pas n° 1, noms de domaine, suspension d'un compte.
+- **Abonnement Stripe** : paiement hébergé par Stripe, notifications signées, essai de 14 jours.
+- **Règle acompte** : pas d'acompte sur un dossier MaPrimeAdapt' avant l'accord de l'Anah.
+- **Réponses de l'AMO par e-mail** rangées dans le dossier (`/api/inbound/…`).
+
+Non testé en conditions réelles faute de clés : envoi Brevo/Resend, paiement Stripe de bout en bout, relevé SerpApi, réception Brevo.
+
+## Mise en ligne (Vercel + Supabase + Brevo)
 
 1. **Base de données** : créer un projet Supabase, copier la chaîne de connexion « Transaction pooler » dans `DATABASE_URL`, puis `npm run db:migrate`.
 2. **E-mails** : créer un compte Resend, vérifier votre nom de domaine, renseigner `RESEND_API_KEY` et `MAIL_FROM`. Sans clé, les e-mails sont seulement enregistrés dans la table `emails` (mode test).

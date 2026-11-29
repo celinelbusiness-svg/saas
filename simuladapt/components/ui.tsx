@@ -17,6 +17,10 @@ const MESSAGES: Record<string, string> = {
   email: "Cette adresse e-mail n'est pas valide.",
   nom: 'Le nom du client est obligatoire.',
   consent: 'Merci de cocher la case de consentement pour recevoir votre résultat.',
+  acompte: 'Dossier MaPrimeAdapt’ : pas d’acompte avant l’accord de l’Anah. Vous pourrez en demander un dès que l’AMO aura confirmé l’accord.',
+  photo: 'Photo refusée. Choisissez une photo depuis votre téléphone ou votre ordinateur.',
+  photos_max: '12 photos maximum. Retirez-en une pour en ajouter une nouvelle.',
+  domaine: 'Nom de domaine invalide ou déjà utilisé.',
   profil: 'Complétez les informations de votre entreprise (SIRET, adresse) avant d’envoyer un document : elles sont obligatoires sur les devis et factures.',
 }
 

@@ -1,9 +1,10 @@
 import { cache } from 'react'
 import { cookies, headers } from 'next/headers'
-import { redirect } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { sql } from './db'
 import { ARTISAN_COLS, type Artisan } from './types'
+import { hasAccess, isAdminEmail } from './stripe'
 
 const COOKIE = 'sa_session'
 const SESSION_DAYS = 30
@@ -77,10 +78,21 @@ export const getArtisan = cache(async (): Promise<Artisan | null> => {
   return rows[0] ?? null
 })
 
-/** À appeler en tête de chaque page et de chaque action de l'espace artisan. */
-export async function requireArtisan(): Promise<Artisan> {
+/**
+ * À appeler en tête de chaque page et de chaque action de l'espace artisan.
+ * Sans abonnement ni période d'essai en cours, l'artisan est renvoyé vers la page d'abonnement.
+ */
+export async function requireArtisan(allowUnpaid = false): Promise<Artisan> {
   const a = await getArtisan()
   if (!a) redirect('/connexion')
+  if (!allowUnpaid && !hasAccess(a)) redirect('/app/abonnement')
+  return a
+}
+
+/** Espace de pilotage : réservé aux adresses listées dans ADMIN_EMAILS. */
+export async function requireAdmin(): Promise<Artisan> {
+  const a = await getArtisan()
+  if (!a || !isAdminEmail(a.email)) notFound()
   return a
 }
 

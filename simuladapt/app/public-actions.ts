@@ -10,6 +10,7 @@ import { simulate, CATEGORY_LABEL, PLAFOND_TRAVAUX_HT } from '@/lib/baremes'
 import { acceptQuote, amoUpdate, refuseQuote, type AmoAction } from '@/lib/automations'
 import { logEvent } from '@/lib/documents'
 import { ARTISAN_COLS, type Artisan } from '@/lib/types'
+import { siteBase } from '@/lib/site'
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/
 const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? '').trim().slice(0, max)
@@ -33,22 +34,22 @@ const AGE = { age70: '70 ans et plus', age60_autonomie: '60 à 69 ans', handicap
 
 export async function submitSimulation(f: FormData) {
   const slug = str(f, 'slug', 60)
-  const back = `/a/${encodeURIComponent(slug)}`
-  if (str(f, 'site')) redirect(`${back}?e=robot`)
+  const back = `${await siteBase(slug.replace(/[^a-z0-9-]/g, ''))}/aides-maprimeadapt`
+  if (str(f, 'site')) redirect(`${back}?e=robot#simulateur`)
   const ip = await clientIp()
-  if (!(await allow(`sim:${ip}`, 8, 3600))) redirect(`${back}?e=trop`)
-  if (f.get('consent') !== 'on') redirect(`${back}?e=consent`)
+  if (!(await allow(`sim:${ip}`, 8, 3600))) redirect(`${back}?e=trop#simulateur`)
+  if (f.get('consent') !== 'on') redirect(`${back}?e=consent#simulateur`)
   const parsed = simSchema.safeParse({
     profile: str(f, 'profile'), occupancy: str(f, 'occupancy'), main: str(f, 'main'), persons: str(f, 'persons'),
     postal_code: str(f, 'postal_code'), rfr: str(f, 'rfr').replace(/[\s€]/g, ''), first_name: str(f, 'first_name'), last_name: str(f, 'last_name'),
     email: str(f, 'email').toLowerCase(), phone: str(f, 'phone'), city: str(f, 'city'), project: f.getAll('project').map(String).join(', ').slice(0, 600),
   })
-  if (!parsed.success) redirect(`${back}?e=champs`)
+  if (!parsed.success) redirect(`${back}?e=champs#simulateur`)
   const v = parsed.data
   const [a] = await sql<Artisan[]>`select ${sql(ARTISAN_COLS as unknown as string[])} from artisans where slug = ${slug} and active`
   if (!a) redirect('/')
   // Anti-abus : le simulateur ne doit pas pouvoir servir à inonder une boîte e-mail ou un artisan.
-  if (!(await allow(`sim:mail:${v.email}`, 2, 86400)) || !(await allow(`sim:artisan:${a.id}`, 60, 86400))) redirect(`${back}?e=trop`)
+  if (!(await allow(`sim:mail:${v.email}`, 2, 86400)) || !(await allow(`sim:artisan:${a.id}`, 60, 86400))) redirect(`${back}?e=trop#simulateur`)
   const r = simulate({ profile: v.profile, occupancy: v.occupancy, mainResidence: v.main === 'oui', persons: v.persons, rfr: v.rfr, postalCode: v.postal_code })
 
   // Minimisation des données : ni le revenu exact ni le détail de la situation de santé ne sont enregistrés.
@@ -87,7 +88,7 @@ export async function submitSimulation(f: FormData) {
       `Vous recevez cet e-mail car vous avez rempli le simulateur de ${a.company_name}. Pour faire supprimer vos données, répondez simplement à cet e-mail.`,
     ),
   })
-  redirect(`${back}?res=${r.eligible ? r.rate : 0}#resultat`)
+  redirect(`${back}?res=${r.eligible ? r.rate : 0}#simulateur`)
 }
 
 export async function acceptQuoteAction(f: FormData) {

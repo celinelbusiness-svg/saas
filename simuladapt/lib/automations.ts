@@ -105,7 +105,9 @@ export async function notifyAmo(a: Artisan, d: Dossier, reason: 'devis' | 'factu
   const ok = await sendEmail({
     artisanId: a.id, dossierId: d.id, kind: `amo_${reason}`, to: d.amo_email, subject,
     html: layout(amoBody(a, d, intro, docs), viaFooter(a) + ' Vous pouvez arrêter ces messages depuis le lien ci-dessus.'),
-    fromName: a.company_name, replyTo: a.email,
+    fromName: a.company_name,
+    // Si la réception des réponses est branchée, la réponse de l'AMO revient dans le dossier ; sinon elle va à l'artisan.
+    replyTo: process.env.INBOUND_DOMAIN ? `amo+${d.amo_token.toLowerCase()}@${process.env.INBOUND_DOMAIN}` : a.email,
   })
   await sql`
     update dossiers set amo_last_email_at = now(),
@@ -280,6 +282,23 @@ export async function amoUpdate(token: string, action: AmoAction, message: strin
     refus: "L'aide a été refusée. Contactez votre client pour voir comment poursuivre le projet.",
   }[action]
   await mailArtisan(a, d.id, `amo_${action}`, `${label} — ${who(d)}`, p(`Mise à jour du dossier de ${who(d)} : ${label}.`) + p(next) + note + open)
+  return true
+}
+
+/** L'AMO a répondu par e-mail au lieu de cliquer : on range sa réponse dans le dossier et on prévient l'artisan. */
+export async function amoEmailReply(token: string, from: string, text: string): Promise<boolean> {
+  const [d] = await sql<Dossier[]>`select * from dossiers where lower(amo_token) = ${token.toLowerCase()} and amo_email <> ''`
+  if (!d) return false
+  const a = await artisanById(d.artisan_id)
+  if (!a) return false
+  const msg = text.trim().slice(0, 3000) || '(message vide)'
+  // Une réponse vaut signe de vie : la prochaine relance automatique est repoussée d'autant.
+  await sql`update dossiers set amo_last_email_at = now() where id = ${d.id}`
+  await logEvent(a.id, d.id, 'amo', `Réponse de l'AMO par e-mail : ${msg.slice(0, 600)}`)
+  await mailArtisan(a, d.id, 'amo_reponse', `Réponse de l'AMO — dossier ${who(d)}`,
+    p(`L'AMO du dossier de ${who(d)}${from ? ` (${from})` : ''} a répondu par e-mail :`) + p(msg) +
+    p("Si le dossier est déposé ou accordé, notez-le d'un clic dans le dossier : les relances s'adapteront.") +
+    button(appUrl(`/app/dossiers/${d.id}`), 'Ouvrir le dossier'))
   return true
 }
 

@@ -86,17 +86,20 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <input type="hidden" name="kind" value="finale" />
               <button className="btn big">Travaux terminés : créer la facture</button>
             </form>
-            <details style={{ marginTop: 10 }}>
-              <summary>Facturer un acompte</summary>
-              <form action={createInvoice} className="row" style={{ marginTop: 8 }}>
-                <input type="hidden" name="quote_id" value={quote.id} />
-                <input type="hidden" name="kind" value="acompte" />
-                <label htmlFor="percent" style={{ margin: 0 }}>Pourcentage</label>
-                <input id="percent" name="percent" type="number" min={5} max={90} defaultValue={30} style={{ width: 100 }} />
-                <button className="btn secondary">Créer la facture d’acompte</button>
-              </form>
-              <p className="muted small" style={{ marginTop: 8 }}>Pour un dossier MaPrimeAdapt’, vérifiez avec l’AMO avant de demander un acompte.</p>
-            </details>
+            {(d.sim_eligible || d.amo_email) && d.amo_status !== 'accord' ? (
+              <p className="muted small" style={{ marginTop: 10 }}>Dossier MaPrimeAdapt’ : l’acompte sera possible dès l’accord de l’Anah.</p>
+            ) : (
+              <details style={{ marginTop: 10 }}>
+                <summary>Facturer un acompte</summary>
+                <form action={createInvoice} className="row" style={{ marginTop: 8 }}>
+                  <input type="hidden" name="quote_id" value={quote.id} />
+                  <input type="hidden" name="kind" value="acompte" />
+                  <label htmlFor="percent" style={{ margin: 0 }}>Pourcentage</label>
+                  <input id="percent" name="percent" type="number" min={5} max={90} defaultValue={30} style={{ width: 100 }} />
+                  <button className="btn secondary">Créer la facture d’acompte</button>
+                </form>
+              </details>
+            )}
           </>
         ) : quote.status === 'refuse' ? (
           <form action={reopenQuote}><Hidden id={quote.id} /><p>Le client a décliné le devis.</p><button className="btn secondary">Modifier et renvoyer le devis</button></form>

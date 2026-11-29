@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module'
 import postgres from 'postgres'
 import assert from 'node:assert/strict'
+import http from 'node:http'
 
 // Playwright est installé globalement : NODE_PATH=$(npm root -g)
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -12,6 +13,16 @@ const sql = postgres(process.env.DATABASE_URL, { onnotice: () => {} })
 const stamp = Date.now()
 const email = `artisan${stamp}@exemple.fr`
 const step = (s) => console.log('✓', s)
+// Requête en se présentant sous un autre nom de domaine (ce que fetch ne permet pas).
+const asDomain = (path, host) =>
+  new Promise((resolve, reject) => {
+    const u = new URL(BASE)
+    http.get({ hostname: u.hostname, port: u.port, path, headers: { host } }, (res) => {
+      let body = ''
+      res.on('data', (c) => (body += c))
+      res.on('end', () => resolve({ status: res.statusCode, body: body.replace(/<!-- -->/g, '') }))
+    }).on('error', reject)
+  })
 
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
@@ -30,8 +41,8 @@ await page.fill('#contact_name', 'Marc Durand')
 await page.fill('#phone', '06 12 34 56 78')
 await page.fill('#siret', '12345678900011')
 await page.fill('#address', '12 rue des Artisans')
-await page.fill('#postal_code', '69003')
-await page.fill('#city', 'Lyon')
+await page.fill('#postal_code', '75017')
+await page.fill('#city', 'Paris')
 await page.click('button:has-text("C’est parti")')
 await page.waitForURL(/\/app$/)
 step('inscription et fiche entreprise')
@@ -39,7 +50,7 @@ const [artisan] = await sql`select id, slug from artisans where email = ${email}
 
 // 2. Un particulier remplit le simulateur
 const visitor = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
-await visitor.goto(`${BASE}/a/${artisan.slug}`)
+await visitor.goto(`${BASE}/a/${artisan.slug}/aides-maprimeadapt`)
 if (shots) await visitor.screenshot({ path: `${shots}/1-simulateur.png` })
 await visitor.check('input[name=profile][value=age70]')
 await visitor.click('button:has-text("Continuer")')
@@ -47,7 +58,7 @@ await visitor.check('input[name=occupancy][value=proprietaire]')
 await visitor.check('input[name=main][value=oui]')
 await visitor.click('button:has-text("Continuer")')
 await visitor.fill('#persons', '2')
-await visitor.fill('#postal_code', '69008')
+await visitor.fill('#postal_code', '75017')
 await visitor.fill('#rfr', '24000')
 await visitor.click('button:has-text("Continuer")')
 await visitor.check('input[name=project] >> nth=0')
@@ -148,6 +159,58 @@ await page.click('button:has-text("J’ai été payé")')
 await page.waitForURL(/ok=paye/)
 assert.equal((await sql`select status from dossiers where id = ${dossier.id}`)[0].status, 'paye')
 step('facture payée, dossier clos')
+
+// 8 bis. Site vitrine : pages, référencement, nom de domaine propre
+const site = `${BASE}/a/${artisan.slug}`
+const html = async (url, init) => (await (await fetch(url, init)).text()).replace(/<!-- -->/g, '')
+const has = (text, re, what) => assert.ok(re.test(text), what ?? String(re))
+const home = await html(site)
+has(home, /<h1[^>]*>Salle de bain senior et PMR à Paris 17e<\/h1>/)
+has(home, /<link rel="canonical" href="[^"]*\/a\/[^"]+"/)
+has(home, /"@type":"HomeAndConstructionBusiness"/)
+has(home, /"@type":"FAQPage"/)
+for (const path of ['/salle-de-bain-senior', '/aides-maprimeadapt', '/contact', '/salle-de-bain-senior/paris-17', '/salle-de-bain-senior/levallois-perret', '/sitemap.xml', '/robots.txt'])
+  assert.equal((await fetch(site + path)).status, 200, path)
+assert.equal((await fetch(`${site}/salle-de-bain-senior/paris-13`)).status, 404, 'pas de page pour une zone non desservie')
+const zonePage = await html(`${site}/salle-de-bain-senior/paris-17`)
+has(zonePage, /Batignolles/)
+has(zonePage, /<title>Salle de bain senior et PMR Paris 17e \(75017\)/)
+has(await html(`${site}/sitemap.xml`), /salle-de-bain-senior\/paris-17</)
+const titles = new Set()
+for (const z of ['paris-17', 'paris-8', 'paris-18', 'paris-16', 'clichy']) titles.add((await html(`${site}/salle-de-bain-senior/${z}`)).match(/<title>(.*?)<\/title>/)[1])
+assert.equal(titles.size, 5, 'chaque page locale a son propre titre')
+// Nom de domaine propre : même site, liens et adresse canonique sur ce domaine
+const dom = `bain-${stamp}.fr`
+await sql`update artisans set site_domain = ${dom} where id = ${artisan.id}`
+await new Promise((r) => setTimeout(r, 300))
+const own = await asDomain('/contact', dom)
+const ownHtml = own.body
+assert.equal(own.status, 200)
+assert.ok(ownHtml.includes(`<link rel="canonical" href="https://${dom}/contact"`), "adresse canonique sur le domaine")
+has(ownHtml, /href="\/aides-maprimeadapt#simulateur"/)
+assert.equal((await asDomain('/app', dom)).status, 307)
+assert.ok((await asDomain('/robots.txt', dom)).body.includes(`Sitemap: https://${dom}/sitemap.xml`))
+// Un visiteur ne peut pas se faire passer pour un nom de domaine en forgeant l'en-tête interne
+assert.ok(!/href="\/aides-maprimeadapt/.test(await html(`${site}/contact`, { headers: { 'x-site-domain': 'pirate.fr' } })), 'en-tête interne forgé ignoré')
+await sql`update artisans set site_domain = null where id = ${artisan.id}`
+step('site vitrine : 4 pages + pages locales uniques, sitemap, données structurées, nom de domaine propre')
+
+// 8 ter. Acompte interdit avant l'accord de l'Anah, pilotage réservé, notifications Stripe signées
+const [d3] = await sql`insert into dossiers (artisan_id, last_name, amo_email, amo_token, amo_status) values (${artisan.id}, 'Test Acompte', 'amo@exemple.fr', ${'t'.repeat(43) + stamp}, 'devis_transmis') returning id`
+await page.goto(`${BASE}/app/dossiers/${d3.id}`)
+await page.click('button:has-text("Créer le devis")')
+await page.waitForURL('**/app/documents/**')
+await page.click('.chip >> nth=0')
+await page.click('button:has-text("Valider le devis")')
+await page.waitForURL(/ok=envoye/)
+await page.click('button:has-text("Le client a signé sur papier")')
+await page.waitForURL(/ok=enregistre/)
+assert.equal(await page.locator('text=Facturer un acompte').count(), 0)
+assert.ok(await page.locator('text=l’acompte sera possible dès l’accord').count())
+assert.equal((await page.goto(`${BASE}/admin`)).status(), 404, 'pilotage invisible pour un artisan')
+assert.equal((await fetch(`${BASE}/api/stripe/webhook`, { method: 'POST', body: '{}', headers: { 'stripe-signature': 't=1,v1=abc' } })).status, process.env.STRIPE_WEBHOOK_SECRET ? 400 : 503)
+assert.equal((await fetch(`${BASE}/api/inbound/mauvais-secret-0000000`, { method: 'POST', body: '{}' })).status, 401)
+step("acompte bloqué avant l'accord, pilotage réservé, points d'entrée externes protégés")
 
 // 9. Sécurité : cloisonnement entre artisans, accès anonyme, en-têtes
 const other = await (await browser.newContext()).newPage()
